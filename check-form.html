@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>問題チェック - FP2級学習アプリ</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#ffffff;--surface:#f5f5f5;--border:rgba(0,0,0,0.1);--text:#1a1a1a;--text-secondary:#555555;--text-tertiary:#888888;--accent:#2563eb;--accent2:#1d4ed8;--ok:#16a34a;--warn:#dc2626}
+body{background:var(--bg);color:var(--text);font-family:'Hiragino Kaku Gothic ProN','Noto Sans JP',sans-serif;min-height:100vh}
+.container{max-width:720px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:20px;font-weight:800;margin-bottom:4px}
+.sub{font-size:12px;color:var(--text-tertiary);margin-bottom:16px}
+.toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:16px}
+.toolbar label{font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px;cursor:pointer}
+.toolbar button{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:8px 14px;font-size:13px;font-weight:700;cursor:pointer}
+.toolbar button:hover{background:var(--accent2)}
+.stats{font-size:13px;color:var(--text-secondary);margin-left:auto}
+.status{font-size:13px;color:var(--text-secondary);margin-bottom:12px;min-height:18px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:12px;transition:opacity .3s}
+.card.saving{opacity:.5}
+.card-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px}
+.ans-badge{font-size:13px;font-weight:800;border-radius:8px;padding:2px 10px;flex-shrink:0}
+.ans-badge.maru{background:rgba(22,163,74,0.15);color:var(--ok)}
+.ans-badge.batu{background:rgba(220,38,38,0.15);color:var(--warn)}
+.q-id{font-size:11px;color:var(--text-tertiary);word-break:break-all}
+.q-text{font-size:15px;font-weight:700;line-height:1.5;margin-bottom:8px;white-space:pre-wrap}
+.ex-text{font-size:13px;color:var(--text-secondary);line-height:1.5;margin-bottom:10px;white-space:pre-wrap}
+.card-foot{display:flex;flex-direction:column;gap:8px}
+.check-row{display:flex;align-items:center;gap:8px}
+.check-row label{font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px;cursor:pointer}
+textarea{width:100%;min-height:56px;border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:13px;font-family:inherit;resize:vertical}
+.save-btn{align-self:flex-end;background:var(--accent);color:#fff;border:none;border-radius:8px;padding:7px 16px;font-size:13px;font-weight:700;cursor:pointer}
+.save-btn:hover{background:var(--accent2)}
+.save-btn:disabled{opacity:.5;cursor:default}
+.empty{text-align:center;color:var(--text-tertiary);font-size:14px;padding:40px 0}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>問題チェック</h1>
+  <div class="sub">questions_check コレクションのレビュー用フォーム</div>
+
+  <div class="toolbar">
+    <label><input type="checkbox" id="unchecked-only" checked> 未チェックのみ表示</label>
+    <button id="reload-btn">再読み込み</button>
+    <span class="stats" id="stats"></span>
+  </div>
+
+  <div class="status" id="status"></div>
+  <div id="list"></div>
+</div>
+
+<script>
+const listEl = document.getElementById('list');
+const statusEl = document.getElementById('status');
+const statsEl = document.getElementById('stats');
+const uncheckedOnlyEl = document.getElementById('unchecked-only');
+const reloadBtn = document.getElementById('reload-btn');
+
+function escapeHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+
+function renderCard(item) {
+  const div = document.createElement('div');
+  div.className = 'card';
+  div.dataset.id = item.id;
+  const ansLabel = item.ans === 0 ? '○' : (item.ans === 1 ? '×' : '?');
+  const ansClass = item.ans === 0 ? 'maru' : 'batu';
+  div.innerHTML = `
+    <div class="card-head">
+      <span class="ans-badge ${ansClass}">正解：${ansLabel}</span>
+      <span class="q-id">${escapeHtml(item.id)}</span>
+    </div>
+    <div class="q-text">${escapeHtml(item.q)}</div>
+    <div class="ex-text">${escapeHtml(item.ex)}</div>
+    <div class="card-foot">
+      <div class="check-row">
+        <label><input type="checkbox" class="check-flag" ${item.checkFlag ? 'checked' : ''}> チェック済み</label>
+      </div>
+      <textarea class="note" placeholder="修正案（あれば入力）">${escapeHtml(item.note)}</textarea>
+      <button class="save-btn">保存</button>
+    </div>
+  `;
+  div.querySelector('.save-btn').addEventListener('click', () => saveItem(div, item.id));
+  return div;
+}
+
+async function saveItem(cardEl, id) {
+  const checkFlag = cardEl.querySelector('.check-flag').checked;
+  const note = cardEl.querySelector('.note').value;
+  const btn = cardEl.querySelector('.save-btn');
+  cardEl.classList.add('saving');
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/questions-check?id=' + encodeURIComponent(id), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ checkFlag, note }),
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || '保存に失敗しました');
+
+    if (uncheckedOnlyEl.checked && checkFlag) {
+      cardEl.remove();
+      updateStatsAfterRemoval();
+    } else {
+      cardEl.classList.remove('saving');
+      btn.disabled = false;
+    }
+  } catch (e) {
+    statusEl.textContent = 'エラー: ' + e.message;
+    cardEl.classList.remove('saving');
+    btn.disabled = false;
+  }
+}
+
+function updateStatsAfterRemoval() {
+  const remaining = listEl.querySelectorAll('.card').length;
+  statsEl.textContent = `残り ${remaining} 件`;
+  if (remaining === 0) {
+    listEl.innerHTML = '<div class="empty">未チェックの問題はありません</div>';
+  }
+}
+
+async function loadItems() {
+  statusEl.textContent = '読み込み中...';
+  listEl.innerHTML = '';
+  try {
+    const unchecked = uncheckedOnlyEl.checked ? '?unchecked=1' : '';
+    const res = await fetch('/api/questions-check' + unchecked);
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || '取得に失敗しました');
+
+    statusEl.textContent = '';
+    statsEl.textContent = `${data.items.length} 件`;
+    if (data.items.length === 0) {
+      listEl.innerHTML = '<div class="empty">対象の問題はありません</div>';
+      return;
+    }
+    data.items.forEach(item => listEl.appendChild(renderCard(item)));
+  } catch (e) {
+    statusEl.textContent = 'エラー: ' + e.message;
+  }
+}
+
+reloadBtn.addEventListener('click', loadItems);
+uncheckedOnlyEl.addEventListener('change', loadItems);
+loadItems();
+</script>
+</body>
+</html>
