@@ -190,10 +190,10 @@ body{background:var(--bg);color:var(--text);font-family:'Hiragino Kaku Gothic Pr
 .review-btn:disabled{background:var(--surface2);color:var(--text-secondary);box-shadow:none;cursor:default}
 .review-empty{font-size:14px;color:var(--text-secondary);text-align:center;margin-top:8px}
 
-/* スマホ：解説の下の「次の問題へ」を画面下に固定（解説・質問欄は下に余白を取って隠さない） */
+/* スマホ：解説の下の「次の問題へ」を画面下に固定（画面の下に余白を取り、解説・質問欄・戻るリンクを隠さない） */
 @media (max-width:768px){
   #quiz #next-btn,#sukima-quiz #sk-next-btn,#camp-quiz #camp-next-btn{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));width:auto;min-height:52px;font-size:17px;z-index:40;box-shadow:0 4px 18px rgba(37,99,235,0.45)}
-  #quiz #exbox,#sukima-quiz #sk-exbox,#camp-quiz #camp-exbox{margin-bottom:96px}
+  #quiz .container,#sukima-quiz .container,#camp-quiz .container{padding-bottom:110px}
   body.chat-typing #quiz #next-btn,body.chat-typing #sukima-quiz #sk-next-btn,body.chat-typing #camp-quiz #camp-next-btn{display:none}
 }
 
