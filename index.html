@@ -178,6 +178,25 @@ body{background:var(--bg);color:var(--text);font-family:'Hiragino Kaku Gothic Pr
 .norm-send{padding:9px 16px;background:linear-gradient(135deg,#2563eb,#1d4ed8);border:none;border-radius:10px;color:#fff;font-size:13px;font-weight:800;cursor:pointer}
 .next-btn{width:100%;padding:13px 0;background:linear-gradient(135deg,#2563eb,#1d4ed8);border:none;border-radius:12px;color:#fff;font-size:15px;font-weight:800;cursor:pointer}
 
+/* ホーム上部：今日の学習・復習 */
+.today-card{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:16px;margin-bottom:16px}
+.today-title{font-size:14px;font-weight:800;color:var(--text);margin-bottom:10px}
+.today-stats{display:flex;align-items:stretch;gap:8px;margin-bottom:12px}
+.today-stat{flex:1;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:10px 4px;text-align:center}
+.today-stat-num{font-size:22px;font-weight:800;color:#2563eb;line-height:1.2}
+.today-stat-num.small{font-size:15px;padding-top:4px}
+.today-stat-label{font-size:13px;color:var(--text-secondary);margin-top:4px;font-weight:700}
+.review-btn{width:100%;min-height:52px;padding:14px 0;background:linear-gradient(135deg,#dc2626,#b91c1c);border:none;border-radius:14px;color:#fff;font-size:17px;font-weight:800;cursor:pointer;box-shadow:0 4px 16px rgba(220,38,38,0.3)}
+.review-btn:disabled{background:var(--surface2);color:var(--text-secondary);box-shadow:none;cursor:default}
+.review-empty{font-size:14px;color:var(--text-secondary);text-align:center;margin-top:8px}
+
+/* スマホ：解説の下の「次の問題へ」を画面下に固定（解説・質問欄は下に余白を取って隠さない） */
+@media (max-width:768px){
+  #quiz #next-btn,#sukima-quiz #sk-next-btn,#camp-quiz #camp-next-btn{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));width:auto;min-height:52px;font-size:17px;z-index:40;box-shadow:0 4px 18px rgba(37,99,235,0.45)}
+  #quiz #exbox,#sukima-quiz #sk-exbox,#camp-quiz #camp-exbox{margin-bottom:96px}
+  body.chat-typing #quiz #next-btn,body.chat-typing #sukima-quiz #sk-next-btn,body.chat-typing #camp-quiz #camp-next-btn{display:none}
+}
+
 /* ハンズフリー */
 .hf-box{background:var(--surface);border:2px solid rgba(37,99,235,0.3);border-radius:16px;padding:20px;margin-bottom:16px}
 .mode-badge{display:inline-block;background:rgba(37,99,235,0.15);border:1px solid rgba(37,99,235,0.3);color:#2563eb;border-radius:20px;padding:3px 12px;font-size:12px;font-weight:700;margin-bottom:14px}
@@ -524,6 +543,16 @@ body{background:var(--bg);color:var(--text);font-family:'Hiragino Kaku Gothic Pr
       <div class="logo-title">AID式学習法</div>
       <div class="logo-sub">AI Interactive Dialogue</div>
     </div>
+  </div>
+  <div class="today-card" id="today-card">
+    <div class="today-title">今日の学習</div>
+    <div class="today-stats">
+      <div class="today-stat"><div class="today-stat-num" id="home-today-count">--</div><div class="today-stat-label">今日解いた数</div></div>
+      <div class="today-stat"><div class="today-stat-num" id="home-streak">--</div><div class="today-stat-label">連続日数</div></div>
+      <div class="today-stat"><div class="today-stat-num small" id="home-weak">--</div><div class="today-stat-label">苦手分野</div></div>
+    </div>
+    <button class="review-btn" id="review-btn" onclick="beginReview()" disabled>復習 確認中…</button>
+    <div class="review-empty" id="review-empty" style="display:none">間違えた問題はありません。復習はお休みです。</div>
   </div>
   <div class="quote-card" id="quote-card">
     <img class="quote-amado-img" src="/images/amado/ijin.png" alt="アマド">
@@ -2050,7 +2079,86 @@ function show(id){
   document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on')});
   document.getElementById(id).classList.add('on');
   window.scrollTo(0,0);
+  if(id==='home') refreshHomeToday();
 }
+
+/* ===== ホーム上部：今日の学習（既存の /api/progress）と復習ボタン（既存の mode=review） ===== */
+var REVIEW_COUNT_LIMIT = 100; // 件数表示のために取得する上限（これ以上は「100問以上」と表示）
+
+// 通常クイズの画面（選択肢ボタン）で解き直せる問題だけを数える
+function isReviewPlayable(q){
+  return q && q.q && Array.isArray(q.opts) && q.opts.length > 0 && typeof q.ans === 'number';
+}
+
+function fetchReviewQuestions(limit){
+  return fetch('/api/questions?mode=review&limit='+limit)
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(d.error) throw new Error(d.error);
+      return (d.questions || []).filter(isReviewPlayable);
+    });
+}
+
+function refreshHomeToday(){
+  fetchProgress().then(function(data){
+    if(!data || data.error || !data.today) throw new Error('progress');
+    document.getElementById('home-today-count').textContent = data.today.answered + '問';
+    document.getElementById('home-streak').textContent = data.streak.current + '日';
+    var weak = (data.categories || []).filter(function(c){return c.accuracy !== null;})[0];
+    document.getElementById('home-weak').textContent = weak ? weak.domain + '（' + weak.accuracy + '%）' : 'まだなし';
+  }).catch(function(){
+    document.getElementById('home-today-count').textContent = '--';
+    document.getElementById('home-streak').textContent = '--';
+    document.getElementById('home-weak').textContent = '読み込み失敗';
+  });
+
+  var btn = document.getElementById('review-btn');
+  var empty = document.getElementById('review-empty');
+  fetchReviewQuestions(REVIEW_COUNT_LIMIT).then(function(qs){
+    if(qs.length === 0){
+      btn.textContent = '復習 0問';
+      btn.disabled = true;
+      empty.style.display = 'block';
+    } else {
+      btn.textContent = '復習 ' + (qs.length >= REVIEW_COUNT_LIMIT ? REVIEW_COUNT_LIMIT + '問以上' : qs.length + '問') + ' →';
+      btn.disabled = false;
+      empty.style.display = 'none';
+    }
+  }).catch(function(){
+    btn.textContent = '復習の件数を読み込めませんでした';
+    btn.disabled = false; // 押せば読み直しを試す
+    empty.style.display = 'none';
+  });
+}
+
+// 間違えた問題だけを、通常クイズの画面で解き直す（出題数はホームの「出題数」に合わせる）
+async function beginReview(){
+  show('loading');
+  var qs;
+  try{
+    qs = await fetchReviewQuestions(selectedCount);
+  }catch(e){
+    alert('復習の問題を読み込めませんでした。通信環境をご確認のうえ、もう一度お試しください。');
+    show('home');
+    return;
+  }
+  if(qs.length === 0){
+    alert('復習する問題はありません。');
+    show('home');
+    return;
+  }
+  cur=0; score=0; answers=[];
+  Qs = qs;
+  startQuiz('normal');
+}
+
+// スマホで質問欄に入力中は、固定した「次の問題へ」を隠してキーボード上の入力欄に重ならないようにする
+document.addEventListener('focusin', function(e){
+  if(e.target && e.target.classList && e.target.classList.contains('norm-input')) document.body.classList.add('chat-typing');
+});
+document.addEventListener('focusout', function(e){
+  if(e.target && e.target.classList && e.target.classList.contains('norm-input')) document.body.classList.remove('chat-typing');
+});
 
 function renderDailyQuote(){
   if(typeof QUOTES === 'undefined' || !QUOTES.length) return;
